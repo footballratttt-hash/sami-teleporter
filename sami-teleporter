@@ -1,0 +1,187 @@
+--[[
+	Sami Teleporter UI
+	Version 2.0 (Full Feature: Draggable, Stylish, Close, Safe Teleport)
+]]
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+
+local savedPosition = nil
+local previousPosition = nil
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "SamiTeleporterGui"
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- Main frame
+local frame = Instance.new("Frame")
+frame.Parent = gui
+frame.Size = UDim2.new(0, 220, 0, 180)
+frame.Position = UDim2.new(1, -240, 0, 30)
+frame.AnchorPoint = Vector2.new(0,0)
+frame.BackgroundColor3 = Color3.fromRGB(50,50,50)
+frame.BorderSizePixel = 0
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0,12)
+frameCorner.Parent = frame
+
+-- Shadow
+local shadow = Instance.new("Frame")
+shadow.Size = UDim2.new(1,6,1,6)
+shadow.Position = UDim2.new(0,-3,0,-3)
+shadow.BackgroundColor3 = Color3.fromRGB(0,0,0)
+shadow.BackgroundTransparency = 0.5
+shadow.ZIndex = 1
+shadow.Parent = frame
+local shadowCorner = Instance.new("UICorner")
+shadowCorner.CornerRadius = UDim.new(0,12)
+shadowCorner.Parent = shadow
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Parent = frame
+title.Size = UDim2.new(1, -20, 0, 40)
+title.Position = UDim2.new(0,10,0,10)
+title.Text = "Sami Teleporter"
+title.TextColor3 = Color3.fromRGB(255,255,255)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextScaled = true
+
+-- Function to create buttons
+local function createButton(parent, text, y)
+	local btn = Instance.new("TextButton")
+	btn.Parent = parent
+	btn.Size = UDim2.new(0,180,0,40)
+	btn.Position = UDim2.new(0.5,-90,0,y)
+	btn.Text = text
+	btn.BackgroundColor3 = Color3.fromRGB(100,200,255)
+	btn.TextColor3 = Color3.fromRGB(0,0,0)
+	btn.TextScaled = true
+	btn.BorderSizePixel = 0
+	btn.Font = Enum.Font.GothamBold
+	btn.ZIndex = 2
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0,12)
+	corner.Parent = btn
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new{ColorSequenceKeypoint.new(0, Color3.fromRGB(100,200,255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(80,150,255))}
+	gradient.Rotation = 45
+	gradient.Parent = btn
+
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundTransparency=0.2}):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.15), {BackgroundTransparency=0}):Play()
+	end)
+
+	return btn
+end
+
+-- Buttons
+local setBtn = createButton(frame, "Set Pos", 0.35)
+local teleportBtn = createButton(frame, "Teleport Pos", 0.6)
+local undoBtn = createButton(frame, "Undo Pos", 0.85)
+
+-- Button functionality
+setBtn.MouseButton1Click:Connect(function()
+	if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+		previousPosition = player.Character.HumanoidRootPart.Position
+		savedPosition = player.Character.HumanoidRootPart.Position
+		print("Position saved!")
+	end
+end)
+
+teleportBtn.MouseButton1Click:Connect(function()
+	if savedPosition and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+		previousPosition = player.Character.HumanoidRootPart.Position
+
+		-- Safe teleport: move 5 studs above target
+		local targetPos = savedPosition + Vector3.new(0,5,0)
+		player.Character.HumanoidRootPart.CFrame = CFrame.new(targetPos)
+
+		-- Keep health full temporarily
+		local humanoid = player.Character:FindFirstChild("Humanoid")
+		if humanoid then
+			humanoid.Health = humanoid.MaxHealth
+			-- Connect health watcher
+			local conn
+			conn = humanoid.HealthChanged:Connect(function()
+				if humanoid.Health < humanoid.MaxHealth then
+					humanoid.Health = humanoid.MaxHealth
+				end
+			end)
+			-- Disconnect after 1 second to avoid memory issues
+			delay(1,function()
+				if conn then conn:Disconnect() end
+			end)
+		end
+	end
+end)
+
+undoBtn.MouseButton1Click:Connect(function()
+	if previousPosition and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+		player.Character.HumanoidRootPart.CFrame = CFrame.new(previousPosition)
+	end
+end)
+
+-- Close button
+local closeBtn = Instance.new("TextButton")
+closeBtn.Parent = frame
+closeBtn.Size = UDim2.new(0,25,0,25)
+closeBtn.Position = UDim2.new(1,-30,0,5)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextScaled = true
+closeBtn.BackgroundColor3 = Color3.fromRGB(200,50,50)
+closeBtn.TextColor3 = Color3.fromRGB(255,255,255)
+closeBtn.BorderSizePixel = 0
+closeBtn.ZIndex = 3
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0,12)
+closeCorner.Parent = closeBtn
+
+closeBtn.MouseButton1Click:Connect(function()
+	frame.Visible = false
+end)
+
+-- Draggable frame
+local dragging = false
+local dragInput, mousePos, framePos
+local function update(input)
+	local delta = input.Position - mousePos
+	frame.Position = UDim2.new(0, framePos.X + delta.X, 0, framePos.Y + delta.Y)
+end
+
+frame.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		mousePos = input.Position
+		framePos = Vector2.new(frame.Position.X.Offset, frame.Position.Y.Offset)
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+frame.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		update(input)
+	end
+end)
